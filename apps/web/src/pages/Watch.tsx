@@ -20,12 +20,16 @@ import EmbedPlayer from '../player/EmbedPlayer';
 import Player, { TitleInfo, usePlayerSources } from '../player/Player';
 import MiniEpisodes from '../player/MiniEpisodes';
 import { Tip } from '../components/Tip';
-import SetupGuide, { shouldOfferSetup } from '../components/SetupGuide';
+import SetupGuide, { browserKind, shouldOfferSetup } from '../components/SetupGuide';
 import { checkFebboxToken } from '@charcoal/providers';
 import { adoptFebboxToken, extensionFetcher } from '../lib/extension';
 
-/** Searches for one title before Jelly gives way to an embed server. */
-const MAX_SEARCHES = 3;
+/**
+ * Searches before Jelly gives way to an embed. Where Charcoal Helper can't run (phones, Safari),
+ * a second empty search seldom differs from the first (nothing on this device comes online in
+ * between), so the embed comes sooner there.
+ */
+const MAX_SEARCHES = browserKind() === 'unsupported' ? 2 : 3;
 
 export default function Watch() {
   const params = useParams();
@@ -159,6 +163,30 @@ function WatchView({ type, id, season, episode, restart }: { type: MediaType; id
     [d, id, type, season, episode, ep?.name, next],
   );
 
+  // An embed that reports the end of an episode (VidCore, VidLink): on to the next one, as Charcoal's
+  // own player does, when autoplay is on. (Its own next-episode button stays off: the episode would
+  // change inside the frame, out of Charcoal's sight, and its progress would go unrecorded.)
+  const nextTimer = useRef<number>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(nextTimer.current);
+      nextTimer.current = undefined;
+    },
+    [season, episode],
+  );
+  const recordEmbed = useCallback(
+    (watched: number, duration: number, ended?: boolean) => {
+      record(watched, duration, ended);
+      if (!ended || !next || !getState().settings.autoplayNext || nextTimer.current) return;
+      toast(`Up next: S${next.season} E${next.episode}`);
+      nextTimer.current = window.setTimeout(() => {
+        nextTimer.current = undefined;
+        go(next.season, next.episode);
+      }, 4000);
+    },
+    [record, next, go],
+  );
+
   // First play in a browser that can run Charcoal Helper: offer the setup (the search runs meanwhile).
   const [setup, setSetup] = useState(() => shouldOfferSetup());
   // Helper there but no Febbox token: take the viewer's Febbox sign-in if they have one (once a visit),
@@ -226,7 +254,7 @@ function WatchView({ type, id, season, episode, restart }: { type: MediaType; id
           <div className="relative z-10 shrink-0 bg-bg">{header}</div>
           {fallbackNote && <Banner text={fallbackNote} onClose={() => setFallbackNote(null)} />}
           <div className="relative min-h-0 flex-1">
-            <EmbedPlayer server={embed} target={target} resumeAt={resumeAt} sandbox={settings.blockPopups} onProgress={record} onStarted={() => record(0, 0)} />
+            <EmbedPlayer server={embed} target={target} resumeAt={resumeAt} sandbox={settings.blockPopups} onProgress={recordEmbed} onStarted={() => record(0, 0)} />
           </div>
         </>
       ) : streams && !setup ? (

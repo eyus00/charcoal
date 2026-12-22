@@ -263,6 +263,18 @@ const sec = (n?: number) => (n && n > 5 ? Math.floor(n) : 0);
 // The first entry is the default embed (also the fallback when Jelly finds nothing).
 export const EMBEDS: EmbedServer[] = [
   {
+    // Plays on phones too (its own sources, nothing needed from this browser), and reports
+    // play / pause / seek / end and the time, so progress, Trakt and the next episode keep working.
+    id: 'vidcore.io',
+    name: 'VidCore',
+    tracksProgress: true,
+    url: (t, r) => {
+      // Its title overlay is off: Charcoal's own top bar already names what's playing.
+      const q = `?theme=${ACCENT}&title=false&autoPlay=true${sec(r) ? `&startAt=${sec(r)}` : ''}`;
+      return t.type === 'movie' ? `https://vidcore.io/movie/${t.id}${q}` : `https://vidcore.io/tv/${t.id}/${t.season}/${t.episode}${q}&nextButton=false`;
+    },
+  },
+  {
     id: 'vidlink.pro',
     name: 'VidLink',
     tracksProgress: true,

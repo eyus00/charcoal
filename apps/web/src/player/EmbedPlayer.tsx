@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { EmbedServer, Target } from '../lib/servers';
 
+const PLAYER_EVENT_ORIGINS = new Set(['https://vidcore.io', 'https://vidlink.pro']);
+
 interface Props {
   server: EmbedServer;
   target: Target;
@@ -12,7 +14,7 @@ interface Props {
 }
 
 /**
- * Third-party iframe player. VidLink and Videasy post playback events to the
+ * Third-party iframe player. VidCore, VidLink and Videasy post playback events to the
  * parent window; the rest can't be tracked, so we record a "started" entry after 2 min.
  */
 export default function EmbedPlayer({ server, target, resumeAt, sandbox, onProgress, onStarted }: Props) {
@@ -29,7 +31,8 @@ export default function EmbedPlayer({ server, target, resumeAt, sandbox, onProgr
       (Number(season) === target.season && Number(episode) === target.episode);
 
     const onMessage = (e: MessageEvent) => {
-      if (e.origin === 'https://vidlink.pro' && e.data?.type === 'PLAYER_EVENT') {
+      // VidCore and VidLink speak the same events: { type: 'PLAYER_EVENT', data: { event, currentTime, duration, season, episode } }.
+      if (PLAYER_EVENT_ORIGINS.has(e.origin) && e.data?.type === 'PLAYER_EVENT') {
         const d = e.data.data ?? {};
         if (['timeupdate', 'pause', 'ended', 'seeked'].includes(d.event) && d.duration > 0 && matches(d.season, d.episode)) {
           cb.current.onProgress(Number(d.currentTime) || 0, Number(d.duration), d.event === 'ended');
